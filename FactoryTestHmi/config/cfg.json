@@ -1,0 +1,67 @@
+{
+    "TASK_POOL": {
+        "compatible": "test",
+        "state": true,
+        "destination": "android",
+        "nodes": [
+            {"compatible": "csi"},
+            {"compatible": "serial2"},
+            {"compatible": "serial3"},
+            {"compatible": "serial4"},
+            {"compatible": "PWM"},
+            {"compatible": "I2C"}
+        ]
+    },
+
+    "WIFI": {
+    "compatible": "wifi_v1.0.0",
+    "destination": "android",
+    "state": true,
+        "nodes": [
+            { "code": 213, "descr":"WIFI", "state": true, "compatible": "csi", "timeout_ms": 30000, "wifi_name": "PveTec-Cvte", "value": -60}
+        ]
+    },
+
+    "BT": {
+    "compatible": "bt_v1.0.0",
+    "destination": "android",
+    "state": true,
+        "nodes": [
+            { "code": 214, "descr":"BT", "state": true, "compatible": "serial2", "timeout_ms": 30000, "bt_name": "小米手机9", "value": -110}
+        ]
+    },
+
+    "PWM": {
+    "compatible": "pwm_v1.0.0",
+    "destination": "sos",
+    "state": true,
+        "nodes": [
+            { "code": 215,"descr":"PWM1", "state": true, "compatible": "PWM", "timeout_ms": 5000, "run_cmd":"echo 127 > /sys/class/leds/lcd-backlight/brightness", "fpga_fun_code":6, "settle_ms": 2000, "freq_min": 24000, "freq_max": 26000, "cycle_min": 35, "cycle_max": 65},
+            { "code": 216,"descr":"PWM2", "state": true, "compatible": "PWM", "timeout_ms": 5000, "run_cmd":"echo 127 > /sys/class/leds/lcd-backlight2/brightness", "fpga_fun_code":7, "settle_ms": 2000, "freq_min": 24000, "freq_max": 26000, "cycle_min": 35, "cycle_max": 65},
+            { "code": 217,"descr":"PWM3", "state": true, "compatible": "PWM", "timeout_ms": 5000, "run_cmd":"echo 3,3,1 > /sys/devices/platform/soc/16330000.pwm/pwm_debug", "fpga_fun_code":9, "settle_ms": 2000, "freq_min": 24000, "freq_max": 26000, "cycle_min": 35, "cycle_max": 65}
+        ]
+    },
+
+    "ECHO": {
+        "compatible": "echo-v1.0",
+        "destination": "sos",
+        "state": false,
+        "nodes": [
+            { "code": 900, "state": true, "compatible": "serial3", "timeout_ms": 5000 }
+        ]
+    },
+
+    "I2C": {
+    "compatible": "i2c_v1.0.0",
+    "destination": "sos",
+    "state": true,
+        "nodes": [
+            { "code": 230, "descr":"I2C1","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 0, "addr": 1,  "value": "12" },
+            { "code": 231, "descr":"I2C2","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 2, "addr": 1,  "value": "12" },
+            { "code": 232, "descr":"I2C3","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 3, "addr": 1,  "value": "12" },
+            { "code": 233, "descr":"I2C4","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 4, "addr": 1,  "value": "12" },
+            { "code": 234, "descr":"I2C5","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 5, "addr": 1,  "value": "12" },
+            { "code": 235, "descr":"I2C6","state": true, "compatible": "I2C", "timeout_ms": 5000, "bus_id": 6, "addr": 1,  "value": "12" }
+        ]
+    }
+}

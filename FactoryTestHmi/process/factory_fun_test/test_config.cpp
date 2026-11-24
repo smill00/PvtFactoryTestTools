@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include "pkg.hpp"
 
 // ---------- Config ----------
 Config::Config() {
@@ -227,26 +228,57 @@ QVector<TestConfigItem> Config::allTestItems() const {
 }
 
 QVector<TestRunItem> Config::enabledTestPlan() const {
+    QJsonObject root;
+    if(!loadJsonFile(QString(PROJECT_DIR) + "/config/cfg.json", root)) {
+        qDebug() << "未知类型或解码失败!";
+        return {};
+    }
+    QStringList filterlist = QStringList() << "TASK_POOL";
     QVector<TestRunItem> plan;
-    QJsonArray arr = rootObj()["test_items"].toArray();
-    for (const auto& val : arr) {
-        QJsonObject obj = val.toObject();
-        TestConfigItem cfg(obj);
-        if (!cfg.value) continue;
 
-        TestRunItem ti;
-        ti.code        = cfg.code;
-        ti.name        = cfg.descr;
-        ti.testCode    = QString::number(cfg.code);
-        ti.status      = "idle";
-        ti.duration    = "--";
-        ti.message     = "未开始";
-        ti.result      = "--";
-        ti.timeoutMs   = cfg.timeout * 1000;
-        ti.maxRetries  = cfg.retries;
-        ti.currentRetry = 0;
-        ti.active      = false;
-        plan.append(ti);
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        if(filterlist.contains(it.key()) || it.value().isNull() || !it.value().isObject()) {
+            continue;
+        }
+
+        QJsonObject rootnode = it.value().toObject();
+        if(!rootnode["state"].toBool()) {
+            continue;
+        }
+
+        QJsonArray nodearr = rootnode["nodes"].toArray();
+        for(auto nodeval : nodearr) {
+            if(nodeval.isNull() || !nodeval.isObject()) {
+                continue;
+            }
+
+            QJsonObject node = nodeval.toObject();
+            if(!node["state"].toBool()) {
+                continue;
+            }
+
+            QString name = node["descr"].toString();
+            if (name.isEmpty()) {
+                name = rootnode["descr"].toString();
+            }
+            if (name.isEmpty()) {
+                name = it.key();   // 根节点名，如 WIFI / BT / PWM / I2C
+            }
+
+            TestRunItem ti;
+            ti.code        = node["code"].toInt();
+            ti.name        = name;
+            ti.testCode    = QString::number(ti.code);
+            ti.status      = "idle";
+            ti.duration    = "--";
+            ti.message     = "未开始";
+            ti.result      = "--";
+            ti.timeoutMs   = 100000;
+            ti.maxRetries  = 2;
+            ti.currentRetry = 0;
+            ti.active      = false;
+            plan.append(ti);
+        }
     }
     return plan;
 }

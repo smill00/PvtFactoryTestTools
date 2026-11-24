@@ -14,6 +14,7 @@
 #include <QJsonDocument>
 
 #include "factory_protocol.hpp"
+#include "pkg.hpp"
 #include "test_config.hpp"
 #include "qserial_channel.hpp"
 #include "test_rt_model.hpp"
@@ -56,14 +57,15 @@ signals:
     void itemResultReceived(int code, int state, const QString &msg);
 
 private:
+    void handleProMsg(const MessageEntity &msg);
+
+private:
     TestManage();
     ~TestManage();
 
     void openSerial();
-    void handleMsg(const MessageEntity &msg);
     void handleHandShake();
-    void handleBusyMsg(CodeEntity* request);
-    void sendCodeMessage(int code, const QJsonObject& paraObj);
+    void handleBusyMsg(ResultRequest& request);
 
     std::atomic<TestState> m_state{Idle};
     RtModel* m_rt = nullptr;

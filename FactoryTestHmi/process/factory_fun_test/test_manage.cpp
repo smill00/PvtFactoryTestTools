@@ -3,9 +3,14 @@
 //
 #include "test_manage.hpp"
 #include "aging_test_manage.hpp"
+#include "pkg.hpp"
+
+#include <QApplication>
+
 
 // ==================== openSerial ====================
 void TestManage::openSerial() {
+    qDebug() << "path:" <<  QApplication::applicationDirPath();
     if (m_connect_protocol) {
         m_connect_protocol->reset();
         delete m_connect_protocol;
@@ -29,7 +34,8 @@ void TestManage::openSerial() {
 
             auto msg = m_connect_protocol->pull();
             if (msg.data_len > 3) {
-                handleMsg(msg);
+                //handleMsg(msg);
+                handleProMsg(msg);
             } else {
                 if(m_mode == TestMode::AGING) {
                     qDebug() << "唤醒移交控制权";
@@ -64,6 +70,57 @@ void TestManage::switchToLogExtract() {
         m_connect_protocol->clearQueue();
     m_mode = TestMode::FUNC;
     reset();
+}
+
+void TestManage::handleProMsg(const MessageEntity &msg) {
+    FUNC_CODE func = funCode(msg);
+    if(func == UNERR) {
+        qDebug() << "未知类型或解码失败!";
+        return;
+    }
+
+    switch (func) {
+    case HandShake: {
+        QJsonObject obj;
+        if(!parseJsonObject(msg.data, msg.data_len, obj)) {
+            qDebug() << "未知类型或解码失败!";
+            return;
+        }
+        SHandShakeRequest res = SHandShakeRequest().fromJson(obj);
+        SHandShakeResponse response;
+        response.time = QDateTime::currentMSecsSinceEpoch();
+        response.state = true;
+        response.setInfo(res.info());
+        if(!loadJsonFile(QString(PROJECT_DIR) + "/config/cfg.json", response.custom_msg)) {
+            qDebug() << "未知类型或解码失败!";
+            return;
+        }
+        m_connect_protocol->push(response.toMessageEntity());
+        handleHandShake();
+    } break;
+
+    case RESULT: {
+        QJsonObject obj;
+        if(!parseJsonObject(msg.data, msg.data_len, obj)) {
+            qDebug() << "未知类型或解码失败!";
+            return;
+        }
+        ResultRequest res = ResultRequest().fromJson(obj);
+        qDebug() << "结果上报 code:" << res.result.code
+                 << (res.result.state ? "PASS" : "FAIL")
+                 << "msg:" << res.result.msg;
+        emit itemResultReceived(res.result.code, res.result.state ? 1 : 0, res.result.msg);
+
+        ResultResponse response;
+        response.setInfo(res.info());
+        response.state = true;
+        response.setInfo(res.info());
+        m_connect_protocol->push(response.toMessageEntity());
+        handleBusyMsg(res);
+    } break;
+
+    default: break;
+    }
 }
 
 // ==================== reset ====================
@@ -130,144 +187,17 @@ TestManage::~TestManage() {
         m_worker.join();
 }
 
-// ==================== handleMsg ====================
-void TestManage::handleMsg(const MessageEntity &msg) {
-    if (msg.data_len < 1 || msg.data == nullptr || m_state.load() == Idle) {
-        return;
-    }
-    std::string buf(msg.data, msg.data_len);
-    CodeEntity* request_code = CFactoryTestProtocol::parseCodeEntity(buf);
-    if (request_code == nullptr) {
-        qDebug() << "handleMsg: parseCodeEntity error!";
-        return;
-    }
-
-    switch (m_state.load()) {
-        case Standby:
-            if (request_code->code != MsgFuncCode::HANDSHAKE) {
-                qDebug() << "收到错误消息, 请复位重新测试";
-                return;
-            }
-            handleHandShake();
-            break;
-        case Busy:
-            handleBusyMsg(request_code);
-            break;
-        default: break;
-    }
-}
-
 // ==================== handleHandShake ====================
 void TestManage::handleHandShake() {
-    qDebug() << "Standby 状态收到设备握手";
-    emit startAllRequested();
-
-    auto envs = Config::instance()->envItems();
-    QJsonObject obj;
-    obj["code"] = 101;
-
-    QJsonObject paraObj;
-    for (auto& env : envs) {
-        paraObj[env.name] = QString(env.value);
-    }
-
-    QJsonDocument paraDoc(paraObj);
-    QByteArray paraBytes = paraDoc.toJson(QJsonDocument::Compact);
-
-    QJsonArray paraArray;
-    for (int i = 0; i < paraBytes.size(); ++i) {
-        paraArray.append(static_cast<int>(static_cast<unsigned char>(paraBytes.at(i))));
-    }
-    obj["para"] = paraArray;
-
-    QJsonDocument doc(obj);
-    QByteArray bytes = doc.toJson(QJsonDocument::Compact);
-
-    MessageEntity response_msg;
-    response_msg.index = 0;
-    response_msg.type = 0;
-    response_msg.data = strdup(bytes.constData());
-    response_msg.data_len = bytes.size();
-    m_connect_protocol->push(response_msg);
-    sleep(2);
-
-    // code = 102
-    QList<int> item_codes;
-    auto items = Config::instance()->enabledTestPlan();
-    for (auto& item : items) {
-        item_codes.append(item.code);
-    }
-
-    QJsonArray codeArray;
-    for (int code : item_codes) {
-        codeArray.append(code);
-    }
-    QJsonDocument codeDoc(codeArray);
-    QByteArray codeBytes = codeDoc.toJson(QJsonDocument::Compact);
-    QString paraString = QString::fromUtf8(codeBytes);
-
-    QByteArray paraUtf8 = paraString.toUtf8();
-    QJsonArray paraArray102;
-    for (int i = 0; i < paraUtf8.size(); ++i) {
-        paraArray102.append(static_cast<int>(static_cast<signed char>(paraUtf8.at(i))));
-    }
-
-    QJsonObject obj102;
-    obj102["code"] = 102;
-    obj102["para"] = paraArray102;
-
-    QJsonDocument doc102(obj102);
-    QByteArray bytes102 = doc102.toJson(QJsonDocument::Compact);
-
-    MessageEntity msg102;
-    msg102.index = 0;
-    msg102.type = 0;
-    msg102.data = strdup(bytes102.constData());
-    msg102.data_len = bytes102.size();
-    m_connect_protocol->push(msg102);
-
     m_state.store(Busy);
     emit stateChanged(m_state);
     emit handshakeDone();
+    emit startAllRequested();
 }
 
 // ==================== handleBusyMsg ====================
-void TestManage::handleBusyMsg(CodeEntity *request) {
-    if (!request->common) return;
-
-    int state = request->common->state;
-    QString msg = (request->common->msg && request->common->msg[0] != '\0')
-                  ? QString::fromUtf8(request->common->msg) : QString();
-
-    qDebug() << "测项结果上报 code:" << request->code
-             << (state == 1 ? "PASS" : "FAIL")
-             << (msg.isEmpty() ? "" : "msg:" + msg);
-
-    emit itemResultReceived(request->code, state, msg);
-}
-
-// ==================== sendCodeMessage ====================
-void TestManage::sendCodeMessage(int code, const QJsonObject &paraObj) {
-    QJsonDocument paraDoc(paraObj);
-    QByteArray paraBytes = paraDoc.toJson(QJsonDocument::Compact);
-
-    QJsonArray paraArray;
-    for (int i = 0; i < paraBytes.size(); ++i) {
-        paraArray.append(static_cast<int>(static_cast<signed char>(paraBytes.at(i))));
-    }
-
-    QJsonObject obj;
-    obj["code"] = code;
-    obj["para"] = paraArray;
-
-    QJsonDocument doc(obj);
-    QByteArray bytes = doc.toJson(QJsonDocument::Compact);
-
-    MessageEntity response_msg;
-    response_msg.index = 0;
-    response_msg.type = 0;
-    response_msg.data = strdup(bytes.constData());
-    response_msg.data_len = bytes.size();
-    m_connect_protocol->push(response_msg);
+void TestManage::handleBusyMsg(ResultRequest &request) {
+    qDebug() << "测项结果上报 code:" << request.result.code << (request.result.state ? "PASS" : "FAIL") << request.result.msg;
+    emit itemResultReceived(request.result.code, request.result.state, request.result.msg);
 }
 
