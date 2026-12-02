@@ -33,13 +33,14 @@ void TestManage::openSerial() {
             }
 
             auto msg = m_connect_protocol->pull();
+            // 老化模式下功能 worker 不再处理任何消息，直接回到休眠
+            if (m_mode == TestMode::AGING) {
+                continue;
+            }
             if (msg.data_len > 3) {
                 //handleMsg(msg);
                 handleProMsg(msg);
             } else {
-                if(m_mode == TestMode::AGING) {
-                    qDebug() << "唤醒移交控制权";
-                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         }
@@ -51,7 +52,8 @@ void TestManage::switchToAging() {
     reset();                                          // 复位功能测试（m_mode→FUNC，停旧老化）
     AmingTestManage::instance()->reset();             // 确保旧老化 worker 已退出
     m_mode = TestMode::AGING;                         // 设置老化模式（在 reset 之后）
-    m_connect_protocol->wakeUpQueue();                // 唤醒功能 worker，下次循环睡觉
+    m_connect_protocol->clearQueue();                 // 先清残留（旧尾巴 + 功能测试残留）
+    m_connect_protocol->wakeUpQueue();                // 再唤醒功能 worker，让其看到 AGING 后休眠
     AmingTestManage::instance()->takeOver(m_connect_protocol);
 }
 

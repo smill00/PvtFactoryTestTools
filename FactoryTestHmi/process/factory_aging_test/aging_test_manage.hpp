@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "factory_protocol.hpp"
+#include "aging_msg.hpp"
 
 class AmingTestManage : public QObject {
     Q_OBJECT
@@ -28,16 +29,22 @@ private:
     AmingTestManage(QObject* parent = nullptr);
     ~AmingTestManage() override;
 
+
+    void handle(const MessageEntity& msg);
+    void pushJson(const QJsonObject &obj);
+
     bool pushHandshake(bool &exit);
     bool pushConfig(bool &exit);
     /** 下发老化测试项列表（code=102） */
     void pushTestItems();
     void pushStatusQuery();
-    void handleStatus(const MessageEntity& msg);
+    void handleStatus(const QJsonObject& msg);
 
     CFactoryTestProtocol* m_uart_ch = nullptr;
     std::thread m_worker;
     std::atomic<bool> m_paused{false};
+
+    aging::AgingState m_state = aging::AgingState::Procedure;
 };
 
 #endif

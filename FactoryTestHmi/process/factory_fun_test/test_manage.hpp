@@ -74,7 +74,7 @@ private:
 
     std::thread m_worker;
     std::atomic<bool> m_working{false};
-    TestMode m_mode = TestMode::FUNC;
+    std::atomic<TestMode> m_mode{TestMode::FUNC};
 };
 
 #endif // FACTORYTESTMODULE_TEST_MANAGE_H
